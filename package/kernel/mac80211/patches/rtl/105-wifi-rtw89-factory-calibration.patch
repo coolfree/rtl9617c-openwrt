@@ -75,10 +75,10 @@ index a14a9df..2fcbfc4 100644
  int rtw89_parse_phycap_map_be(struct rtw89_dev *rtwdev);
 diff --git a/drivers/net/wireless/realtek/rtw89/rtw89_factory.c b/drivers/net/wireless/realtek/rtw89/rtw89_factory.c
 new file mode 100644
-index 0000000..911b3ab
+index 0000000..253c325
 --- /dev/null
 +++ b/drivers/net/wireless/realtek/rtw89/rtw89_factory.c
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,331 @@
 +// SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
 +
 +#include <linux/nvmem-consumer.h>
@@ -154,23 +154,32 @@ index 0000000..911b3ab
 +	ofst = RTW89_FACTORY_CAL_OFF_TSSI;
 +	for (i = 0; i < RTW89_FACTORY_PATH_NUM; i++)
 +		for (j = 0; j < RTW89_FACTORY_TSSI_CCK_NUM; j++) {
-+			cal->tssi_cck[i][j] = (s8)blk[ofst++];
-+			if (cal->tssi_cck[i][j] != (s8)0xff)
++			u8 val = blk[ofst++];
++
++			if (val != 0xff) {
++				cal->tssi_cck[i][j] = (s8)val;
 +				cal->tssi_valid = true;
++			}
 +		}
 +
 +	for (i = 0; i < RTW89_FACTORY_PATH_NUM; i++)
 +		for (j = 0; j < RTW89_FACTORY_TSSI_MCS_2G_NUM; j++) {
-+			cal->tssi_mcs_2g[i][j] = (s8)blk[ofst++];
-+			if (cal->tssi_mcs_2g[i][j] != (s8)0xff)
++			u8 val = blk[ofst++];
++
++			if (val != 0xff) {
++				cal->tssi_mcs_2g[i][j] = (s8)val;
 +				cal->tssi_valid = true;
++			}
 +		}
 +
 +	for (i = 0; i < RTW89_FACTORY_PATH_NUM; i++)
 +		for (j = 0; j < RTW89_FACTORY_TSSI_MCS_5G_NUM; j++) {
-+			cal->tssi_mcs_5g[i][j] = (s8)blk[ofst++];
-+			if (cal->tssi_mcs_5g[i][j] != (s8)0xff)
++			u8 val = blk[ofst++];
++
++			if (val != 0xff) {
++				cal->tssi_mcs_5g[i][j] = (s8)val;
 +				cal->tssi_valid = true;
++			}
 +		}
 +
 +	ether_addr_copy(cal->mac, blk + RTW89_FACTORY_CAL_OFF_MAC);
@@ -178,14 +187,20 @@ index 0000000..911b3ab
 +	cal->tssi_slope_5g_valid = false;
 +	ofst = RTW89_FACTORY_CAL_OFF_DIFF;
 +	for (i = 0; i < RTW89_FACTORY_PATH_NUM; i++) {
-+		memcpy(cal->tssi_gain_diff[i], blk + ofst,
-+		       RTW89_FACTORY_TSSI_DIFF_NUM);
-+		ofst += RTW89_FACTORY_TSSI_DIFF_NUM;
++		for (j = 0; j < RTW89_FACTORY_TSSI_DIFF_NUM; j++) {
++			u8 val = blk[ofst++];
++
++			if (val != 0xff)
++				cal->tssi_gain_diff[i][j] = (s8)val;
++		}
 +	}
 +	for (i = 0; i < RTW89_FACTORY_PATH_NUM; i++) {
-+		memcpy(cal->tssi_cw_diff[i], blk + ofst,
-+		       RTW89_FACTORY_TSSI_DIFF_NUM);
-+		ofst += RTW89_FACTORY_TSSI_DIFF_NUM;
++		for (j = 0; j < RTW89_FACTORY_TSSI_DIFF_NUM; j++) {
++			u8 val = blk[ofst++];
++
++			if (val != 0xff)
++				cal->tssi_cw_diff[i][j] = (s8)val;
++		}
 +	}
 +	for (i = 0; i < RTW89_FACTORY_PATH_NUM; i++) {
 +		for (j = RTW89_FACTORY_TSSI_CCK_NUM +
@@ -202,9 +217,14 @@ index 0000000..911b3ab
 +	ofst = RTW89_FACTORY_CAL_OFF_BW_DIFF;
 +	for (i = 0; i < RTW89_FACTORY_PATH_NUM; i++)
 +		for (j = 0; j < RTW89_FACTORY_TSSI_BW_NUM; j++) {
-+			memcpy(cal->tssi_bw_diff[i][j], blk + ofst,
-+			       RTW89_FACTORY_TSSI_MCS_5G_NUM);
-+			ofst += RTW89_FACTORY_TSSI_MCS_5G_NUM;
++			u32 k;
++
++			for (k = 0; k < RTW89_FACTORY_TSSI_MCS_5G_NUM; k++) {
++				u8 val = blk[ofst++];
++
++				if (val != 0xff)
++					cal->tssi_bw_diff[i][j][k] = (s8)val;
++			}
 +		}
 +}
 +
@@ -221,7 +241,7 @@ index 0000000..911b3ab
 +	ret = rtw89_factory_nvmem_read(rtwdev, RTW89_FACTORY_CELL_NAME,
 +				       &buf, &len);
 +	if (ret == -EPROBE_DEFER)
-+		return NULL;
++		return ERR_PTR(ret);
 +
 +	cal = devm_kzalloc(rtwdev->dev, sizeof(*cal), GFP_KERNEL);
 +	if (!cal)
@@ -288,7 +308,7 @@ index 0000000..911b3ab
 +			     struct rtw89_factory_cal *cal)
 +{
 +	struct rtw89_tssi_info *tssi = &rtwdev->tssi;
-+	u8 i;
++	u8 i, j;
 +
 +	if (!cal->tssi_valid)
 +		return;
@@ -296,12 +316,16 @@ index 0000000..911b3ab
 +	for (i = 0; i < RTW89_FACTORY_PATH_NUM; i++) {
 +		if (cal->thermal[i] != 0xff)
 +			tssi->thermal[i] = cal->thermal[i];
-+		memcpy(tssi->tssi_cck[i], cal->tssi_cck[i],
-+		       RTW89_FACTORY_TSSI_CCK_NUM);
-+		memcpy(tssi->tssi_mcs[i], cal->tssi_mcs_2g[i],
-+		       RTW89_FACTORY_TSSI_MCS_2G_NUM);
-+		memcpy(tssi->tssi_mcs[i] + RTW89_FACTORY_TSSI_MCS_2G_NUM,
-+		       cal->tssi_mcs_5g[i], RTW89_FACTORY_TSSI_MCS_5G_NUM);
++		for (j = 0; j < RTW89_FACTORY_TSSI_CCK_NUM; j++)
++			if (cal->tssi_cck[i][j] != (s8)0xff)
++				tssi->tssi_cck[i][j] = cal->tssi_cck[i][j];
++		for (j = 0; j < RTW89_FACTORY_TSSI_MCS_2G_NUM; j++)
++			if (cal->tssi_mcs_2g[i][j] != (s8)0xff)
++				tssi->tssi_mcs[i][j] = cal->tssi_mcs_2g[i][j];
++		for (j = 0; j < RTW89_FACTORY_TSSI_MCS_5G_NUM; j++)
++			if (cal->tssi_mcs_5g[i][j] != (s8)0xff)
++				tssi->tssi_mcs[i][RTW89_FACTORY_TSSI_MCS_2G_NUM + j] =
++					cal->tssi_mcs_5g[i][j];
 +	}
 +}
 +EXPORT_SYMBOL(rtw89_factory_fill_tssi);
