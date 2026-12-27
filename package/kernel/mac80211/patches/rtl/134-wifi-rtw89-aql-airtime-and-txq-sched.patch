@@ -699,9 +699,9 @@ index d831a11..11a5ff6 100644
 --- a/drivers/net/wireless/realtek/rtw89/mac80211.c
 +++ b/drivers/net/wireless/realtek/rtw89/mac80211.c
 @@ -60,7 +60,8 @@ static void rtw89_ops_wake_tx_queue(struct ieee80211_hw *hw,
+ 	ieee80211_schedule_txq(hw, txq);
  	if (rtw89_wfo_wake_tx_queue(rtwdev, txq))
  		return;
- 	ieee80211_schedule_txq(hw, txq);
 -	queue_work(rtwdev->txq_wq, &rtwdev->txq_work);
 +	if (!rtw89_wfo_tx_quiesced(rtwdev))
 +		queue_work(rtwdev->txq_wq, &rtwdev->txq_work);
