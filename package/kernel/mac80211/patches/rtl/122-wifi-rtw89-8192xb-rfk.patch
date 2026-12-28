@@ -43,7 +43,7 @@ index fcd4bc7..8e564b8 100644
  
 diff --git a/drivers/net/wireless/realtek/rtw89/rtw8192xb_rfk.c b/drivers/net/wireless/realtek/rtw89/rtw8192xb_rfk.c
 new file mode 100644
-index 0000000..471f529
+index 0000000..f5d26e8
 --- /dev/null
 +++ b/drivers/net/wireless/realtek/rtw89/rtw8192xb_rfk.c
 @@ -0,0 +1,3443 @@
@@ -1030,7 +1030,7 @@ index 0000000..471f529
 +	bool is_ifem = !rtw8192xb_rfk_is_efem(rtwdev);
 +	u32 p13 = path << 13;
 +
-+	rtw89_phy_write32_mask(rtwdev, 0x566c, BIT(12), 0x0);
++	rtw89_phy_write32_mask(rtwdev, 0x566c + p13, BIT(12), 0x0);
 +	rtw89_phy_write32(rtwdev, 0x5800 + p13, 0x003f807f);
 +	rtw89_phy_write32_mask(rtwdev, 0x580c + p13, 0x0000007f, 0x40);
 +	rtw89_phy_write32_mask(rtwdev, 0x580c + p13, 0x0fffff00, 0x00040);
@@ -2123,7 +2123,7 @@ index 0000000..471f529
 +
 +	rtw89_phy_write32_mask(rtwdev, 0x80d8, BIT(17), 0);
 +
-+	return !(rpt12 > 0x3333333 || rpt13 > 0x3333333);
++	return rpt12 > 0x3333333 || rpt13 > 0x3333333;
 +}
 +
 +static bool rtw8192xb_dpk_coef_check(struct rtw89_dev *rtwdev,
@@ -3125,7 +3125,7 @@ index 0000000..471f529
 +	for (path = RF_PATH_A; path < RF_PATH_NUM_8192XB; path++) {
 +		s8 txagc_cur;
 +		int delta_txagc;
-+		u8 pwsf;
++		u32 pwsf;
 +
 +		kidx = dpk->cur_idx[path];
 +		if (!dpk->bp[path][kidx].path_ok)
@@ -3137,7 +3137,7 @@ index 0000000..471f529
 +				      (int)txagc_cur -
 +				      (int)dpk->bp[path][kidx].txagc_trk_base_edpk,
 +				      -32, 32);
-+		pwsf = (u8)(dpk->pwsf_df[path] - delta_txagc);
++		pwsf = (u32)((int)dpk->pwsf_df[path] - delta_txagc) & 0x1ff;
 +		rtw89_phy_write32_mask(rtwdev, 0x81f0 + (path << 8), 0x1ff, pwsf);
 +	}
 +}

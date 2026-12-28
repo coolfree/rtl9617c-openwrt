@@ -5,6 +5,10 @@ ieee80211_sta_get_netdev() so drivers (such as rtw89 WFO 4-addr offload)
 can resolve a station's AP_VLAN net_device even during drv_sta_set_4addr(),
 which runs before ieee80211_change_station() updates sta->sdata.
 
+Also scan sdata->bss->vlans when sta->sdata is already an AP_VLAN (preferring
+a matching vlan != sdata) so moving a 4-addr STA from one AP_VLAN to another
+returns the target VLAN's net_device rather than the stale source VLAN.
+
 diff --git a/include/net/mac80211.h b/include/net/mac80211.h
 index a8f7c1a..7aa1628 100644
 --- a/include/net/mac80211.h
@@ -53,10 +57,10 @@ index e2e317e..4ace2d6 100644
  	sdata->bss = NULL;
   err_flow_tbl:
 diff --git a/net/mac80211/sta_info.c b/net/mac80211/sta_info.c
-index 6df6d59..5b7ce57 100644
+index 6df6d59..e8504b6 100644
 --- a/net/mac80211/sta_info.c
 +++ b/net/mac80211/sta_info.c
-@@ -4134,3 +4134,35 @@ bool ieee80211_link_sta_update_rc_bw(struct ieee80211_link_data *link,
+@@ -4134,3 +4134,37 @@ bool ieee80211_link_sta_update_rc_bw(struct ieee80211_link_data *link,
  
  	return true;
  }
@@ -76,12 +80,14 @@ index 6df6d59..5b7ce57 100644
 +		return NULL;
 +
 +	dev = sdata->dev;
-+	if (sdata->vif.type == NL80211_IFTYPE_AP && sdata->bss) {
++	if ((sdata->vif.type == NL80211_IFTYPE_AP ||
++	     sdata->vif.type == NL80211_IFTYPE_AP_VLAN) && sdata->bss) {
 +		struct ieee80211_sub_if_data *vlan;
 +
 +		rcu_read_lock();
 +		list_for_each_entry_rcu(vlan, &sdata->bss->vlans, u.vlan.list) {
-+			if (rcu_access_pointer(vlan->u.vlan.sta) == sta) {
++			if (rcu_access_pointer(vlan->u.vlan.sta) == sta &&
++			    vlan != sdata) {
 +				dev = vlan->dev;
 +				break;
 +			}
